@@ -85,14 +85,15 @@ func (s packetGapSnapshot) appendTo(line *strings.Builder, field string, now tim
 
 // Report only recent playback incidents. With an older queued report we
 // cannot line up the browser observation with this short server history.
+func recentPlaybackIncident(v map[string]interface{}) bool {
+	age, ok := v["age"].(float64)
+	return ok && age >= 0 && age <= float64(packetGapReportAge.Milliseconds()) &&
+		age == math.Trunc(age) && (v["event"] == "freeze" || v["event"] == "stalled")
+}
+
 func mediaIncidentPacketGaps(down *rtpDownConnection, v map[string]interface{},
 	now time.Duration) string {
-	age, ok := v["age"].(float64)
-	if down == nil || !ok || age < 0 || age > float64(packetGapReportAge.Milliseconds()) ||
-		age != math.Trunc(age) {
-		return ""
-	}
-	if v["event"] != "freeze" && v["event"] != "stalled" {
+	if down == nil || !recentPlaybackIncident(v) {
 		return ""
 	}
 

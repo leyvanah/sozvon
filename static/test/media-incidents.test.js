@@ -2,13 +2,32 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {Tracker} = require('../media-incidents.js');
+const {Tracker, SenderTiming} = require('../media-incidents.js');
 
 const visible = {ice: 'connected', path: 'udp', active: true, hidden: false};
 
 function inbound(fields) {
     return [{type: 'inbound-rtp', kind: 'video', ...fields}];
 }
+
+test('sender timing distinguishes packet silence from slow sampling and resets with counters', () => {
+    const timing = new SenderTiming();
+    const sample = (time, packets, encoded) => timing.sample(
+        [{kind: 'video', type: 'outbound-rtp', packetsSent: packets, framesEncoded: encoded}],
+        time);
+    sample(100, 10, 5);
+    sample(250, 10, 6);
+    sample(400, 10, 7);
+    sample(550, 13, 8);
+    assert.deepEqual(timing.summary(600), {
+        window: 450, sample_age: 50, poll_gap: 150,
+        packet_gap: 450, packet_gap_age: 50,
+        encoded_gap: 150, encoded_gap_age: 50,
+    });
+    sample(700, 1, 1);
+    assert.equal(timing.summary(750), null);
+    assert.equal(timing.summary(6000), null);
+});
 
 test('an ICE interruption can leave the rendered frames flowing', () => {
     const tracker = new Tracker();

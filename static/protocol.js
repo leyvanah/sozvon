@@ -114,6 +114,7 @@ function ServerConnection() {
     this.version = null;
     // The server advertises that it writes automatic media incident reports.
     this.mediaIncidents = false;
+    this.senderTiming = false;
     /** @type {Array<{id: string, at: number, value: Record<string, any>}>} */
     this.mediaIncidentQueue = [];
     /**
@@ -243,6 +244,8 @@ function ServerConnection() {
     this.onresumed = null;
     /** @type{(this: ServerConnection, id: string, counts: Object) => void} */
     this.onaudioprobe = null;
+    /** @type{(this: ServerConnection, id: string, probe: number) => void} */
+    this.onsendertiming = null;
     /**
      * onclose is called when the connection is closed
      *
@@ -338,6 +341,7 @@ function ServerConnection() {
   * @property {string} type
   * @property {Array<string>} [version]
   * @property {boolean} [mediaIncidents]
+  * @property {boolean} [senderTiming]
   * @property {string} [kind]
   * @property {string} [error]
   * @property {string} [id]
@@ -666,6 +670,7 @@ ServerConnection.prototype.connect = function(url) {
             if((m.version instanceof Array) && m.version.includes('2')) {
                 sc.version = '2';
                 sc.mediaIncidents = m.mediaIncidents === true;
+                sc.senderTiming = m.senderTiming === true;
             } else {
                 sc.version = null;
                 sc.error(new Error(`Unknown protocol version ${m.version}`));
@@ -689,6 +694,10 @@ ServerConnection.prototype.connect = function(url) {
         case 'sozvon-audio-probe':
             if(sc.onaudioprobe)
                 sc.onaudioprobe.call(sc, m.id, m.value);
+            break;
+        case 'sozvon-sender-timing':
+            if(sc.onsendertiming)
+                sc.onsendertiming.call(sc, m.id, m.value);
             break;
         case 'sozvon-resumed': {
             if(!sc.resuming)
