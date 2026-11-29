@@ -3279,6 +3279,61 @@ function sampleMediaIncidents(c, report) {
         reportMediaIncident(c, value, now);
 }
 
+let samplingSenderTiming = false;
+
+async function sampleSenderTiming() {
+    const sc = serverConnection;
+    const D = /** @type {any} */ (window).SozvonMediaIncidents;
+    if(!sc?.senderTiming || !D || samplingSenderTiming)
+        return;
+    samplingSenderTiming = true;
+    try {
+        await Promise.all(Object.values(sc.up).map(async c => {
+            if(c.label !== 'camera')
+                return;
+            const sender = c.pc?.getSenders().find(s => s.track?.kind === 'video');
+            const track = sender?.track;
+            if(!track?.enabled || track.readyState !== 'live' || !sender.getStats) {
+                delete c.userdata.senderTiming;
+                return;
+            }
+            let data = c.userdata.senderTiming;
+            if(!data || data.sender !== sender || data.track !== track) {
+                data = {sender, track, timing: new D.SenderTiming()};
+                c.userdata.senderTiming = data;
+            }
+            try {
+                const stats = await sender.getStats();
+                if(sender.track === track && track.enabled)
+                    data.timing.sample(stats.values(), performance.now());
+            } catch(e) {
+                delete c.userdata.senderTiming;
+            }
+        }));
+    } finally {
+        samplingSenderTiming = false;
+    }
+}
+
+/** @this {ServerConnection} @param {string} id @param {number} probe */
+function gotSenderTimingRequest(id, probe) {
+    if(!this.senderTiming || !Number.isSafeInteger(probe) ||
+       this.resuming || this.socket?.readyState !== WebSocket.OPEN)
+        return;
+    const data = this.up[id]?.userdata.senderTiming;
+    const value = data?.timing.summary(performance.now());
+    if(!value)
+        return;
+    try {
+        this.send({type: 'sozvon-quality', kind: 'sender-timing', id,
+                   value: {...value, probe, hidden: document.hidden}});
+    } catch(e) {
+        // The socket can close while sending the report.
+    }
+}
+
+setInterval(sampleSenderTiming, 150);
+
 async function pollQuality() {
     let Q = qualityApi();
     if(!Q || !serverConnection || !serverConnection.socket)
@@ -12280,6 +12335,7 @@ async function serverConnect() {
     serverConnection.onclose = gotClose;
     serverConnection.onresumed = gotResumed;
     serverConnection.onaudioprobe = gotAudioProbe;
+    serverConnection.onsendertiming = gotSenderTimingRequest;
     serverConnection.ondownstream = gotDownStream;
     serverConnection.onuser = gotUser;
     serverConnection.onknock = gotKnock;

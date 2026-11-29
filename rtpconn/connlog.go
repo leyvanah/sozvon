@@ -744,7 +744,17 @@ func gotQualityReport(c *webClient, m clientMessage) {
 		return
 	}
 	line := qualityLine(c, m.Kind, m.Id, m.Value)
+	v, _ := m.Value.(map[string]interface{})
+	if m.Kind == "sender-timing" {
+		line = senderTimingLine(c, m.Id, v, now)
+	}
 	if line != "" {
+		if m.Kind == "media-incident" && recentPlaybackIncident(v) &&
+			m.Id != "" && getUpConn(c, m.Id) == nil {
+			if probe := requestSenderTiming(getDownConn(c, m.Id), now); probe != 0 {
+				line += fmt.Sprintf(" sender_probe=%d", probe)
+			}
+		}
 		connLogf("%v", line)
 	}
 }

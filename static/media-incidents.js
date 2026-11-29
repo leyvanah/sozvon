@@ -159,7 +159,68 @@
         }
     }
 
-    let api = {Tracker};
+    const senderWindow = 5000;
+
+    class SenderTiming {
+        constructor() {
+            this.samples = [];
+        }
+
+        sample(report, now) {
+            const {packets, encoded, streams} = snapshot(report, true);
+            const previous = this.samples.at(-1);
+            if(!Number.isSafeInteger(packets) || !Number.isSafeInteger(encoded)) {
+                this.samples = [];
+                return;
+            }
+            if(previous && (streams !== previous.streams ||
+                            packets < previous.packets || encoded < previous.encoded))
+                this.samples = [];
+            this.samples.push({now, packets, encoded, streams});
+            while(this.samples[0].now < now - senderWindow)
+                this.samples.shift();
+        }
+
+        summary(now) {
+            const samples = this.samples.filter(s => s.now >= now - senderWindow);
+            if(samples.length < 2)
+                return null;
+            const first = samples[0].now;
+            const last = samples.at(-1).now;
+            let previous = first;
+            let pollGap = now - last;
+            for(const sample of samples) {
+                pollGap = Math.max(pollGap, sample.now - previous);
+                previous = sample.now;
+            }
+            const packets = this.longestGap(samples, 'packets');
+            const encoded = this.longestGap(samples, 'encoded');
+            return {
+                window: Math.round(last - first),
+                sample_age: Math.round(now - last),
+                poll_gap: Math.round(pollGap),
+                packet_gap: Math.round(packets.duration),
+                packet_gap_age: Math.round(now - packets.end),
+                encoded_gap: Math.round(encoded.duration),
+                encoded_gap_age: Math.round(now - encoded.end),
+            };
+        }
+
+        longestGap(samples, counter) {
+            let previous = samples[0];
+            let longest = {duration: 0, end: previous.now};
+            for(const sample of samples.slice(1)) {
+                const duration = sample.now - previous.now;
+                if(duration >= longest.duration)
+                    longest = {duration, end: sample.now};
+                if(sample[counter] > previous[counter])
+                    previous = sample;
+            }
+            return longest;
+        }
+    }
+
+    let api = {Tracker, SenderTiming};
     global.SozvonMediaIncidents = api;
     if(typeof module !== 'undefined')
         module.exports = api;

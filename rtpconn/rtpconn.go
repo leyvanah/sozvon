@@ -514,12 +514,13 @@ type rtpUpConnection struct {
 	pc            *webrtc.PeerConnection
 	iceCandidates []*webrtc.ICECandidateInit
 
-	mu      sync.Mutex
-	closed  bool
-	pushed  bool
-	replace string
-	tracks  []*rtpUpTrack
-	local   []conn.Down
+	mu          sync.Mutex
+	closed      bool
+	pushed      bool
+	replace     string
+	senderProbe senderProbe
+	tracks      []*rtpUpTrack
+	local       []conn.Down
 }
 
 func (up *rtpUpConnection) getTracks() []*rtpUpTrack {

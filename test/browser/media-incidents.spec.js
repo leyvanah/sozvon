@@ -90,5 +90,12 @@ test('keeps flowing video in colour while reporting an ICE interruption and a la
     await expect.poll(log).toMatch(/media incident stalled[^\n]*presented=0/);
     await expect.poll(log).toMatch(
         /media incident stalled[^\n]*rtp_window=4s[^\n]*video_in_idle=\d+ms[^\n]*video_out_idle=\d+ms/);
+    await expect.poll(() => {
+        const journal = log();
+        const incident = journal.match(/down=([a-f0-9]+) media incident stalled[^\n]*sender_probe=(\d+)/);
+        if(!incident)
+            return false;
+        return journal.includes(`up=${incident[1]} sender timing sender_probe=${incident[2]} `);
+    }).toBe(true);
     await expect.poll(log).toMatch(/media incident resumed[^\n]*presented=[1-9]\d*/);
 });

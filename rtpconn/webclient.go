@@ -163,6 +163,7 @@ type clientMessage struct {
 	Type             string                   `json:"type"`
 	Version          []string                 `json:"version,omitempty"`
 	MediaIncidents   bool                     `json:"mediaIncidents,omitempty"`
+	SenderTiming     bool                     `json:"senderTiming,omitempty"`
 	Kind             string                   `json:"kind,omitempty"`
 	Error            string                   `json:"error,omitempty"`
 	Id               string                   `json:"id,omitempty"`
@@ -192,6 +193,7 @@ func serverHandshake() clientMessage {
 		Type:           "handshake",
 		Version:        []string{protocolVersion},
 		MediaIncidents: LogConnections,
+		SenderTiming:   LogConnections,
 	}
 }
 
