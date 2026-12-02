@@ -1896,6 +1896,11 @@ func handleClientMessage(c *webClient, m clientMessage) error {
 		} else {
 			cc := g.GetClient(m.Dest)
 			if cc == nil {
+				// Playback feedback can arrive after the publisher has left.
+				if m.Type == "usermessage" &&
+					(m.Kind == bitrateAskKind || m.Kind == "sozvon-view") {
+					return nil
+				}
 				return c.error(group.UserError("user unknown"))
 			}
 			ccc, ok := cc.(*webClient)
