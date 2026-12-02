@@ -215,6 +215,50 @@ func TestJoinOrdinaryGroup(t *testing.T) {
 	}
 }
 
+func TestLatePlaybackMessagesAfterLeave(t *testing.T) {
+	setupProtocol(t)
+	const room = "late-playback-messages"
+	writeGroup(t, room, `{
+	    "wildcard-user": {"password": {"type": "wildcard"},
+	                      "permissions": "present"}
+	}`)
+
+	publisher := dialWS(t, "late-playback-publisher")
+	receiver := dialWS(t, "late-playback-receiver")
+	for _, c := range []*wsClient{publisher, receiver} {
+		if m := c.join(room, c.id, ""); m.Kind != "join" {
+			t.Fatalf("join %v: %v (%v)", c.id, m.Kind, value(m))
+		}
+	}
+
+	publisher.send(wireMessage{Type: "join", Kind: "leave", Group: room})
+	if m := receiver.expect("user", "delete"); m.Id != publisher.id {
+		t.Fatalf("removed user %v, want %v", m.Id, publisher.id)
+	}
+
+	// Reproduce a client's messages still in flight when the publisher leaves.
+	for kind, payload := range map[string]any{
+		"sozvon-bitrate": map[string]any{"stream": "camera-id", "cap": nil},
+		"sozvon-view":    map[string]any{"aspect": 1.5},
+	} {
+		receiver.send(wireMessage{
+			Type: "usermessage", Kind: kind, Dest: publisher.id, Value: payload,
+		})
+	}
+
+	// A message sent to ourselves acts as a barrier without using a timeout
+	// to infer that the server handled both earlier messages silently.
+	receiver.send(wireMessage{Type: "usermessage", Kind: "barrier", Dest: receiver.id})
+	if m := receiver.expect("usermessage", ""); m.Kind != "barrier" {
+		t.Fatalf("unexpected response to playback messages: %v (%v)", m.Kind, value(m))
+	}
+
+	receiver.send(wireMessage{Type: "chat", Dest: publisher.id, Value: "hello"})
+	if m := receiver.expect("usermessage", ""); m.Kind != "error" || value(m) != "user unknown" {
+		t.Fatalf("unexpected response to private chat: %v (%v)", m.Kind, value(m))
+	}
+}
+
 // The core of the waiting room: a guest knocks, the operator sees the knock and
 // admits, the guest is told to re-join and gets in.
 func TestLobbyKnockAdmit(t *testing.T) {
